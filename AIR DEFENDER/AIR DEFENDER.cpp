@@ -55,6 +55,14 @@ POINT cur_pos{};
 
 UINT bTimer{ 0 };
 
+D2D1_RECT_F b1Rect{ 50.0f, 10.0f, scr_width / 3.0f - 40.0f, 40.0f };
+D2D1_RECT_F b2Rect{ scr_width / 3.0f + 50.0f, 10.0f, scr_width * 2.0f / 3.0f - 40.0f, 40.0f };
+D2D1_RECT_F b3Rect{ scr_width * 2.0f / 3.0f + 50.0f, 10.0f, scr_width - 50.0f, 40.0f };
+
+D2D1_RECT_F b1TxtRect{ 80.0f, 15.0f, scr_width / 3.0f - 40.0f, 40.0f };
+D2D1_RECT_F b2TxtRect{ scr_width / 3.0f + 80.0f, 15.0f, scr_width * 2.0f / 3.0f - 40.0f, 40.0f };
+D2D1_RECT_F b3TxtRect{ scr_width * 2.0f / 3.0f + 70.0f, 15.0f, scr_width - 50.0f, 40.0f };
+
 air::RANDIT Rand{};
 
 ID2D1Factory* iFactory{ nullptr };
@@ -131,10 +139,19 @@ bool b3Hglt{ false };
 bool name_set{ false };
 
 bool hero_killed{ false };
+bool level_skipped = false;
 
 ///////////////////////////////////////////////////////////////
 
+float scale_x{ 0 };
+float scale_y{ 0 };
+
+D2D1_RECT_F Sun{};
+
 air::BAG<air::FIELD*>FieldsBag(2);
+air::FIELD* Intro{ air::FIELD::create(fields::intro, 0, 0) };
+air::FIELD* Pause{ air::FIELD::create(fields::pause, 0, 0) };
+
 air::HERO* Hero{ nullptr };
 
 
@@ -249,20 +266,22 @@ void InitGame()
 	wcscpy_s(current_player, L"TARLYO");
 	name_set = false;
 	hero_killed = false;
+	level_skipped = false;
 
 	//////////////////////////////////////////////////
 
 	if (!FieldsBag.empty())for (int i = 0; i < FieldsBag.size(); ++i)FreeMem(&FieldsBag[i]);
 	FieldsBag.clear();
-	for (float y = -scr_height; y < 2.0f * scr_height; y += scr_height)
+	for (float y = -scr_height + 50.0f; y < 2.0f * scr_height; y += scr_height)
 		FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, y));
 
 	if (Hero)delete Hero;
 	Hero = new air::HERO(Rand(20.0f, scr_width - 80.0f), Rand(scr_height / 2.0f, ground - 80.0f));
 
-
-
-
+	Sun.left = Rand(50.0f, scr_width - 90.0f);
+	Sun.right = Sun.left + 80.0f;
+	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
+	Sun.bottom = Sun.top + 100.0f;
 
 
 }
@@ -329,7 +348,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			AppendMenu(bStore, MF_STRING, mSave, L"Запази игра");
 			AppendMenu(bStore, MF_STRING, mLoad, L"Зареди игра");
 			AppendMenu(bStore, MF_SEPARATOR, NULL, NULL);
-			AppendMenu(bStore, MF_STRING, mHoF, L"Зьль нь славата");
+			AppendMenu(bStore, MF_STRING, mHoF, L"Зала на славата");
 
 			SetMenu(hwnd, bBar);
 
@@ -349,9 +368,128 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		GameOver();
 		break;
 
+	case WM_SETCURSOR:
+		GetCursorPos(&cur_pos);
+		ScreenToClient(hwnd, &cur_pos);
+		if (LOWORD(lParam) == HTCLIENT)
+		{
+			if (!in_client)
+			{
+				in_client = true;
+				pause = false;
+			}
 
+			if (cur_pos.y * scale_y <= 50)
+			{
+				if (cur_pos.x * scale_x >= b1Rect.left && cur_pos.x * scale_x <= b1Rect.right)
+				{
+					if (!b1Hglt)
+					{
+						if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = true;
+						b2Hglt = false;
+						b3Hglt = false;
+					}
+				}
+				else if (cur_pos.x * scale_x >= b2Rect.left && cur_pos.x * scale_x <= b2Rect.right)
+				{
+					if (!b2Hglt)
+					{
+						if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = false;
+						b2Hglt = true;
+						b3Hglt = false;
+					}
+				}
+				else if (cur_pos.x * scale_x >= b3Rect.left && cur_pos.x * scale_x <= b3Rect.right)
+				{
+					if (!b3Hglt)
+					{
+						if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = false;
+						b2Hglt = false;
+						b3Hglt = true;
+					}
+				}
+				else if (b1Hglt || b2Hglt || b3Hglt)
+				{
+					if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+					b1Hglt = false;
+					b2Hglt = false;
+					b3Hglt = false;
+				}
 
+				SetCursor(outCur);
+				return true;
+			}
+			else if (b1Hglt || b2Hglt || b3Hglt)
+			{
+				if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+				b1Hglt = false;
+				b2Hglt = false;
+				b3Hglt = false;
+			}
 
+			SetCursor(mainCur);
+
+			return true;
+		}
+		else
+		{
+			if (in_client)
+			{
+				in_client = false;
+				pause = true;
+			}
+
+			if (b1Hglt || b2Hglt || b3Hglt)
+			{
+				if (sound)mciSendString(L"play.res\\snd\\click.wav", NULL, NULL, NULL);
+				b1Hglt = false;
+				b2Hglt = false;
+				b3Hglt = false;
+			}
+
+			SetCursor(LoadCursor(NULL, IDC_ARROW));
+
+			return true;
+		}
+		break;
+
+	case WM_COMMAND:
+		switch (LOWORD(wParam))
+		{
+		case mNew:
+			if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+			pause = true;
+			if (MessageBox(hwnd, L"Ако играта не е запазена, ще загубиш прогреса по нея !\n\nНаистина ли рестартираш ?",
+				L"Рестарт", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
+			{
+				pause = false;
+				break;
+			}
+			InitGame();
+			break;
+
+		case mLvl:
+			if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+			pause = true;
+			if (MessageBox(hwnd, L"Ако прескочиш нивото, ще загубиш прогреса по него !\n\nНаистина ли прескачаш ниво ?",
+				L"Прескочи ниво", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
+			{
+				pause = false;
+				break;
+			}
+			level_skipped = true;
+			//LevelUp();
+			break;
+
+		case mExit:
+			SendMessage(hwnd, WM_CLOSE, NULL, NULL);
+			break;
+
+		}
+		break;
 
 
 
@@ -363,7 +501,518 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 	return (LRESULT)(FALSE);
 }
 
+void CreateResources()
+{
+	int result{ 0 };
+	CheckFile(Ltmp_file, &result);
+	if (result == FILE_EXIST)ErrExit(eStarted);
+	else
+	{
+		std::wofstream start{ Ltmp_file };
+		start << L"Game started at: " << std::chrono::system_clock::now();
+		start.close();
+	}
 
+	int winX{ GetSystemMetrics(SM_CXSCREEN) / 2 - (int)(scr_width / 2.0f) };
+	int winY{ 10 };
+
+	if (winX + (int)(scr_width) > GetSystemMetrics(SM_CXSCREEN) || winY + (int)(scr_height) > GetSystemMetrics(SM_CYSCREEN))
+		ErrExit(eWindow);
+
+	mainIcon = (HICON)(LoadImage(NULL, L".\\res\\main.ico", IMAGE_ICON, 128, 128, LR_LOADFROMFILE));
+	if (!mainIcon)ErrExit(eIcon);
+
+	mainCur = LoadCursorFromFile(L".\\res\\main.ani");
+	outCur = LoadCursorFromFile(L".\\res\\out.ani");
+	if (!mainCur || !outCur)ErrExit(eCursor);
+
+	bWinClass.lpszClassName = bWinClassName;
+	bWinClass.hInstance = bIns;
+	bWinClass.lpfnWndProc = &WinProc;
+	bWinClass.hbrBackground = CreateSolidBrush(RGB(100, 100, 100));
+	bWinClass.hIcon = mainIcon;
+	bWinClass.hCursor = mainCur;
+	bWinClass.style = CS_DROPSHADOW;
+
+	if (!RegisterClass(&bWinClass))ErrExit(eClass);
+
+	bHwnd = CreateWindow(bWinClassName, L"ВЪЗДУШНИ АСОВЕ !", WS_CAPTION | WS_SYSMENU, winX, winY, (int)(scr_width),
+		(int)(scr_height), NULL, NULL, bIns, NULL);
+	if (!bHwnd)ErrExit(eWindow);
+	else
+	{
+		ShowWindow(bHwnd, SW_SHOWDEFAULT);
+
+		HRESULT hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &iFactory);
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1 Factory !");
+			ErrExit(eD2D);
+		}
+
+		if (iFactory)
+		{
+			hr = iFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(), D2D1::HwndRenderTargetProperties(bHwnd,
+				D2D1::SizeU((UINT32)(scr_width), (UINT32)(scr_height))), &Draw);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 HwndRenderTarget !");
+				ErrExit(eD2D);
+			}
+		}
+
+		if (Draw)
+		{
+			RECT dpiRect{};
+			D2D1_SIZE_F dipRect{ Draw->GetSize() };
+
+			GetClientRect(bHwnd, &dpiRect);
+
+			scale_x = (dpiRect.right - dpiRect.left) / dipRect.width;
+			scale_y = (dpiRect.bottom - dpiRect.top) / dipRect.height;
+
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DarkSlateGray), &statBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Navy), &txtBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Gold), &hgltBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Maroon), &inactBrush);
+
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 Solid Color Brushes !");
+				ErrExit(eD2D);
+			}
+
+			D2D1_GRADIENT_STOP gStops[2]{};
+			ID2D1GradientStopCollection* gColl{ nullptr };
+
+			gStops[0].position = 0;
+			gStops[0].color = D2D1::ColorF(D2D1::ColorF::MediumPurple);
+			gStops[1].position = 1.0f;
+			gStops[1].color = D2D1::ColorF(D2D1::ColorF::DarkSlateBlue);
+
+			hr = Draw->CreateGradientStopCollection(gStops, 2, &gColl);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 Gradient Stop Collection for Radial Gradient Brushes !");
+				ErrExit(eD2D);
+			}
+			if (gColl)
+			{
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b1Rect.left +
+					(b1Rect.right - b1Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), (b1Rect.right - b1Rect.left) / 2.0f, 25.0f),
+					gColl, &b1BckgBrush);
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b2Rect.left +
+					(b2Rect.right - b2Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), (b2Rect.right - b2Rect.left) / 2.0f, 25.0f),
+					gColl, &b2BckgBrush);
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b3Rect.left +
+					(b3Rect.right - b3Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), (b3Rect.right - b3Rect.left) / 2.0f, 25.0f),
+					gColl, &b3BckgBrush);
+				if (hr != S_OK)
+				{
+					LogErr(L"Error creating main D2D1 Radial Gradient Brushes for buttons background !");
+					ErrExit(eD2D);
+				}
+
+				if (!FreeMem(&gColl))
+				{
+					LogErr(L"Error releasin D2D1 Radial Gradientstop collection !");
+					ErrExit(eD2D);
+				}
+			}
+
+			D2D1_GRADIENT_STOP gSunStops[5]{};
+			gSunStops[0].position = 0;
+			gSunStops[0].color = D2D1::ColorF(D2D1::ColorF::Khaki);
+			gSunStops[1].position = 0.25f;
+			gSunStops[1].color = D2D1::ColorF(D2D1::ColorF::Yellow);
+			gSunStops[2].position = 0.50f;
+			gSunStops[2].color = D2D1::ColorF(D2D1::ColorF::Gold);
+			gSunStops[3].position = 0.75f;
+			gSunStops[3].color = D2D1::ColorF(D2D1::ColorF::DarkOrange);
+			gSunStops[4].position = 1.0f;
+			gSunStops[4].color = D2D1::ColorF(D2D1::ColorF::Black);
+
+			hr = Draw->CreateGradientStopCollection(gSunStops, 5, &gColl);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 Gradient Stop Collection for Sun Radial Gradient Brush !");
+				ErrExit(eD2D);
+			}
+			if (gColl)
+			{
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(Sun.left +
+					(Sun.right - Sun.left) / 2.0f, Sun.top + (Sun.bottom - Sun.top) / 2.0f), D2D1::Point2F(0, 0),
+					(Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), gColl, &SunBrush);
+				if (hr != S_OK)
+				{
+					LogErr(L"Error creating main D2D1 Radial Gradient Brush for Sun !");
+					ErrExit(eD2D);
+				}
+
+				if (!FreeMem(&gColl))
+				{
+					LogErr(L"Error releasin D2D1 Radial Gradientstop collection !");
+					ErrExit(eD2D);
+				}
+
+			}
+		
+			bmpBomb = Load(L".\\res\\img\\bomb.png", Draw);
+			if (!bmpBomb)
+			{
+				LogErr(L"Error loading bmpBomb !");
+				ErrExit(eD2D);
+			}
+			bmpBullet = Load(L".\\res\\img\\Bullet.png", Draw);
+			if (!bmpBullet)
+			{
+				LogErr(L"Error loading bmpBullet !");
+				ErrExit(eD2D);
+			}
+		
+			bmpSmallCloud = Load(L".\\res\\img\\field\\sm_Cloud.png", Draw);
+			if (!bmpSmallCloud)
+			{
+				LogErr(L"Error loading bmpSmallCloud !");
+				ErrExit(eD2D);
+			}
+			bmpMidCloud = Load(L".\\res\\img\\field\\mid_Cloud.png", Draw);
+			if (!bmpMidCloud)
+			{
+				LogErr(L"Error loading bmpMidCloud !");
+				ErrExit(eD2D);
+			}
+			bmpBigCloud = Load(L".\\res\\img\\field\\big_Cloud.png", Draw);
+			if (!bmpBigCloud)
+			{
+				LogErr(L"Error loading bmpBigCloud !");
+				ErrExit(eD2D);
+			}
+		
+			bmpArmor = Load(L".\\res\\img\\assets\\armor.png", Draw);
+			if (!bmpArmor)
+			{
+				LogErr(L"Error loading bmpArmor !");
+				ErrExit(eD2D);
+			}
+			bmpLifes = Load(L".\\res\\img\\assets\\repair.png", Draw);
+			if (!bmpLifes)
+			{
+				LogErr(L"Error loading bmpLifes !");
+				ErrExit(eD2D);
+			}
+			bmpGun = Load(L".\\res\\img\\assets\\gun.png", Draw);
+			if (!bmpGun)
+			{
+				LogErr(L"Error loading bmpGun !");
+				ErrExit(eD2D);
+			}
+			bmpPoints = Load(L".\\res\\img\\assets\\points.png", Draw);
+			if (!bmpPoints)
+			{
+				LogErr(L"Error loading bmpPoints !");
+				ErrExit(eD2D);
+			}
+		
+			bmpLogo = Load(L".\\res\\img\\logos\\logo.png", Draw);
+			if (!bmpLogo)
+			{
+				LogErr(L"Error loading bmpLogo !");
+				ErrExit(eD2D);
+			}
+			bmpLevel = Load(L".\\res\\img\\logos\\level.png", Draw);
+			if (!bmpLevel)
+			{
+				LogErr(L"Error loading bmpLevel !");
+				ErrExit(eD2D);
+			}
+			bmpLoose = Load(L".\\res\\img\\logos\\loose.png", Draw);
+			if (!bmpLoose)
+			{
+				LogErr(L"Error loading bmpLoose !");
+				ErrExit(eD2D);
+			}
+			bmpWin = Load(L".\\res\\img\\logos\\win.png", Draw);
+			if (!bmpWin)
+			{
+				LogErr(L"Error loading bmpWin !");
+				ErrExit(eD2D);
+			}
+			bmpRecord = Load(L".\\res\\img\\logos\\record.png", Draw);
+			if (!bmpRecord)
+			{
+				LogErr(L"Error loading bmpRecord !");
+				ErrExit(eD2D);
+			}
+
+			for (int i = 0; i < 24; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\explosion\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpExplosion[i] = Load(name, Draw);
+				if (!bmpExplosion[i])
+				{
+					LogErr(L"Error loading bmpExplosion set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 6; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\amphibia\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpAmphibia[i] = Load(name, Draw);
+				if (!bmpAmphibia[i])
+				{
+					LogErr(L"Error loading bmpAmphibia set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 6; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\bomber\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBomber[i] = Load(name, Draw);
+				if (!bmpBomber[i])
+				{
+					LogErr(L"Error loading bmpBomber set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 4; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\boss1\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBoss1[i] = Load(name, Draw);
+				if (!bmpBoss1[i])
+				{
+					LogErr(L"Error loading bmpBoss1 set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 2; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\boss2\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBoss2[i] = Load(name, Draw);
+				if (!bmpBoss2[i])
+				{
+					LogErr(L"Error loading bmpBoss2 set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 61; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\fighter\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpFighter[i] = Load(name, Draw);
+				if (!bmpFighter[i])
+				{
+					LogErr(L"Error loading bmpFighter set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 10; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\evils\\small_fighter\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpSmallFighter[i] = Load(name, Draw);
+				if (!bmpSmallFighter[i])
+				{
+					LogErr(L"Error loading bmpSmallFighter set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 72; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\field\\intro\\0" };
+				wchar_t add[5]{ L"\0" };
+
+				if (i < 10)wcscat_s(name, L"0");
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpIntro[i] = Load(name, Draw);
+				if (!bmpIntro[i])
+				{
+					LogErr(L"Error loading bmpIntro set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 89; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\field\\river\\0" };
+				wchar_t add[5]{ L"\0" };
+
+				if (i < 10)wcscat_s(name, L"0");
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpRiver[i] = Load(name, Draw);
+				if (!bmpRiver[i])
+				{
+					LogErr(L"Error loading bmpRiver set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 17; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\field\\pause\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpPause[i] = Load(name, Draw);
+				if (!bmpPause[i])
+				{
+					LogErr(L"Error loading bmpPause set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 4; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\field\\bridge\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBridge[i] = Load(name, Draw);
+				if (!bmpBridge[i])
+				{
+					LogErr(L"Error loading bmpBridge set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 10; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\field\\isle\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpIsle[i] = Load(name, Draw);
+				if (!bmpIsle[i])
+				{
+					LogErr(L"Error loading bmpIsle set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 6; ++i)
+			{
+				wchar_t name[100]{ L".\\res\\img\\hero\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpHero[i] = Load(name, Draw);
+				if (!bmpHero[i])
+				{
+					LogErr(L"Error loading bmpHero set !");
+					ErrExit(eD2D);
+				}
+			}
+
+		}
+
+		hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), 
+			reinterpret_cast<IUnknown**>(&iWriteFactory));
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1 WriteFactory !");
+			ErrExit(eD2D);
+		}
+
+		if (iWriteFactory)
+		{
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 18.0f, L"", &nrmText);
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 32.0f, L"", &midText);
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 72.0f, L"", &bigText);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 WriteFactory text formats !");
+				ErrExit(eD2D);
+			}
+		}
+
+		PlaySound(L".\\res\\snd\\intro.wav", NULL, SND_ASYNC);
+
+		for (int i = 0; i < 280; ++i)
+		{
+			Draw->BeginDraw();
+			Draw->DrawBitmap(bmpIntro[Intro->get_frame()], FULL_SCREEN);
+			Draw->DrawBitmap(bmpLogo, FULL_SCREEN);
+			Draw->EndDraw();
+		}
+
+		PlaySound(L".\\res\\snd\\boom.wav", NULL, SND_SYNC);
+	}
+}
 
 
 
@@ -379,6 +1028,33 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 {
 	bIns = hInstance;
 
+	CreateResources();
+
+	while (bMsg.message != WM_QUIT)
+	{
+		if ((bRet = PeekMessage(&bMsg, NULL, NULL, NULL, PM_REMOVE)) != 0)
+		{
+			if (bRet == -1)ErrExit(eMsg);
+
+			TranslateMessage(&bMsg);
+			DispatchMessage(&bMsg);
+		}
+
+		if (pause)
+		{
+			if (show_help)continue;
+
+			Draw->BeginDraw();
+			Draw->DrawBitmap(bmpPause[Pause->get_frame()], Pause->rect);
+			if (bigText && hgltBrush)Draw->DrawTextW(L"ПАУЗА", 6, bigText, D2D1::RectF(scr_width / 2.0f - 100.0f,
+				scr_height / 2.0f - 50.0f, scr_width, scr_height), hgltBrush);
+			Draw->EndDraw();
+			continue;
+		}
+
+	///////////////////////////////////////////////////////////////////////
+
+		
 
 
 
@@ -388,6 +1064,64 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 
 
+
+
+	// DRAW THINGS ******************************************************
+
+		Draw->BeginDraw();
+
+		if (!FieldsBag.empty())
+		{
+			for (size_t i = 0; i < FieldsBag.size(); ++i)
+			{
+				switch (FieldsBag[i]->get_type())
+				{
+				case fields::bridge:
+					Draw->DrawBitmap(bmpBridge[FieldsBag[i]->get_frame()], FieldsBag[i]->rect);
+					break;
+
+				case fields::isle:
+					Draw->DrawBitmap(bmpIsle[FieldsBag[i]->get_frame()], FieldsBag[i]->rect);
+					break;
+
+				case fields::river:
+					Draw->DrawBitmap(bmpRiver[FieldsBag[i]->get_frame()], FieldsBag[i]->rect);
+					break;
+				}
+			}
+		}
+
+		if (statBrush && txtBrush && hgltBrush && inactBrush && b1BckgBrush && b2BckgBrush && b3BckgBrush && nrmText)
+		{
+			Draw->FillRectangle(D2D1::RectF(0, 0, scr_width, 50.0f), statBrush);
+			Draw->FillRectangle(D2D1::RectF(0, ground, scr_width, scr_height), statBrush);
+			
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b1Rect, 20.0f, 15.0f), b1BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b2Rect, 20.0f, 15.0f), b2BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b3Rect, 20.0f, 15.0f), b3BckgBrush);
+
+			if (name_set)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, inactBrush);
+			else
+			{
+				if (b1Hglt)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, hgltBrush);
+				else Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, txtBrush);
+			}
+			if (b2Hglt)Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, txtBrush);
+			if (b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, txtBrush);
+		}
+
+		if (SunBrush)Draw->FillEllipse(D2D1::Ellipse(D2D1_POINT_2F(Sun.left + (Sun.right - Sun.left) / 2.0f,
+			Sun.top + (Sun.bottom - Sun.top) / 2.0f), (Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), SunBrush);
+
+		
+
+
+	/////////////////////////////////////////////////////////////////////
+
+		Draw->EndDraw();
+	}
 
 	std::remove(tmp_file);
 	ReleaseResources();
