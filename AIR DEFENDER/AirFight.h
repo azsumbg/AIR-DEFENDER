@@ -203,6 +203,19 @@ namespace air
 			return max_size;
 		}
 
+		T& front()
+		{
+			if (!mPtr)throw EXCEPTION(ERR_PTR);
+
+			return *mPtr;
+		}
+		T& back()
+		{
+			if (!mPtr)throw EXCEPTION(ERR_PTR);
+
+			return mPtr[next_pos - 1];
+		}
+
 		void clear()
 		{
 			free(mPtr);

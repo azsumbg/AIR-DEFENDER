@@ -141,6 +141,11 @@ bool name_set{ false };
 bool hero_killed{ false };
 bool level_skipped = false;
 
+
+dirs nature_dir = dirs::stop;
+bool need_field_up{ false };
+bool need_field_down{ false };
+
 ///////////////////////////////////////////////////////////////
 
 float scale_x{ 0 };
@@ -270,9 +275,13 @@ void InitGame()
 
 	//////////////////////////////////////////////////
 
+	nature_dir = dirs::down;
+	need_field_up = false;
+	need_field_down = false;
+
 	if (!FieldsBag.empty())for (int i = 0; i < FieldsBag.size(); ++i)FreeMem(&FieldsBag[i]);
 	FieldsBag.clear();
-	for (float y = -scr_height + 50.0f; y < 2.0f * scr_height; y += scr_height)
+	for (float y = -700.0f; y < 2.0f * 700.0f; y += 700.0f)
 		FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, y));
 
 	if (Hero)delete Hero;
@@ -1054,7 +1063,40 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 	///////////////////////////////////////////////////////////////////////
 
-		
+		if (!FieldsBag.empty())
+		{
+			for (air::BAG<air::FIELD*>::iterator field = FieldsBag.begin(); field < FieldsBag.end(); ++field)
+			{
+				if (!(*field)->move(nature_dir, (float)(level)))
+				{
+					(*field)->Release();
+					FieldsBag.erase(field);
+
+					switch (nature_dir)
+					{
+					case dirs::down:
+						need_field_up = true;
+						break;
+
+					case dirs::up:
+						need_field_down = true;
+						break;
+					}
+
+					break;
+				}
+			}
+		}
+		if (need_field_down)
+		{
+			need_field_down = false;
+			FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, FieldsBag.back()->end.y));
+		}
+		if (need_field_up)
+		{
+			need_field_up = false;
+			FieldsBag.push_front(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, FieldsBag.front()->start.y - 700.0f));
+		}
 
 
 
