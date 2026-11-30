@@ -219,7 +219,7 @@ void ReleaseResources()
 	if (!FreeMem(&bmpLogo))LogErr(L"Error releasing main bmpLogo !");
 	if (!FreeMem(&bmpLevel))LogErr(L"Error releasing main bmpLevel !");
 	if (!FreeMem(&bmpWin))LogErr(L"Error releasing main bmpWin !");
-	if (!FreeMem(&bmpBomb))LogErr(L"Error releasing main bmpLoose !");
+	if (!FreeMem(&bmpLoose))LogErr(L"Error releasing main bmpLoose !");
 	if (!FreeMem(&bmpRecord))LogErr(L"Error releasing main bmpRecord !");
 
 	for (int i = 0; i < 24; ++i)if (!FreeMem(&bmpExplosion[i]))LogErr(L"Error releasing main bmpExplosion set !");
@@ -500,9 +500,29 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		}
 		break;
 
+	case WM_KEYDOWN:
+		if (Hero)
+		{
+			switch (wParam)
+			{
+			case VK_LEFT:
+				Hero->set_angle(dirs::left);
+				break;
 
+			case VK_RIGHT:
+				Hero->set_angle(dirs::right);
+				break;
 
-
+			case VK_UP:
+				if (Hero->get_angle() < 90.0f || Hero->get_angle() > 270.0f)Hero->set_path(Hero->get_move_ex(), sky);
+				else if (Hero->get_angle() == 90.0f || Hero->get_angle() == 270.0f)
+					Hero->set_path(Hero->get_move_ex(), Hero->start.y);
+				else Hero->set_path(Hero->get_move_ex(), ground);
+				Hero->move((float)(level));
+				break;
+			}
+		}
+		break;
 
 	default: return DefWindowProc(hwnd, ReceivedMsg, wParam, lParam);
 	}
@@ -1157,7 +1177,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		if (SunBrush)Draw->FillEllipse(D2D1::Ellipse(D2D1_POINT_2F(Sun.left + (Sun.right - Sun.left) / 2.0f,
 			Sun.top + (Sun.bottom - Sun.top) / 2.0f), (Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), SunBrush);
 
-		
+		if (Hero)
+		{
+			if (Hero->get_angle() != 0)
+				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(Hero->get_angle(), Hero->center));
+
+			Draw->DrawBitmap(bmpHero[Hero->get_frame()], Resizer(bmpHero[Hero->get_frame()],
+				Hero->start.x, Hero->start.y));
+
+			if (Hero->get_angle() != 0)
+				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
+		}
 
 
 	/////////////////////////////////////////////////////////////////////

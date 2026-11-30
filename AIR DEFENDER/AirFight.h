@@ -739,7 +739,7 @@ namespace air
 		int max_frames{ 5 };
 		int frame_delay{ 12 };
 
-		float fly_angle{ 0 };
+		float fly_angle{ 360.0f };
 
 	public:
 		int armor{ 1 };
@@ -751,6 +751,8 @@ namespace air
 		void set_angle(dirs rotation_dir);
 
 		float get_angle() const;
+
+		int get_frame();
 
 		void move(float gear);
 	};
