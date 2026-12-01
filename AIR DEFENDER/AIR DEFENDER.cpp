@@ -159,7 +159,7 @@ air::FIELD* Pause{ air::FIELD::create(fields::pause, 0, 0) };
 
 air::HERO* Hero{ nullptr };
 
-
+air::BAG<air::FIELD*>bClouds;
 
 ///////////////////////////////////////////////////////////////
 
@@ -283,6 +283,9 @@ void InitGame()
 	FieldsBag.clear();
 	for (float y = -700.0f; y < 2.0f * 700.0f; y += 700.0f)
 		FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, y));
+
+	if (!bClouds.empty())for (int i = 0; i < bClouds.size(); ++i)FreeMem(&bClouds[i]);
+	bClouds.clear();
 
 	if (Hero)delete Hero;
 	Hero = new air::HERO(Rand(20.0f, scr_width - 80.0f), Rand(scr_height / 2.0f, ground - 80.0f));
@@ -1043,16 +1046,6 @@ void CreateResources()
 	}
 }
 
-
-
-
-
-
-
-
-
-
-
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
 {
 	bIns = hInstance;
@@ -1118,8 +1111,39 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			FieldsBag.push_front(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, FieldsBag.front()->start.y - 700.0f));
 		}
 
+		if (bClouds.size() < 5 && Rand(0, 333) == 66)
+		{
+			switch (Rand(0, 2))
+			{
+			case 0:
+				bClouds.push_back(air::FIELD::create(static_cast<fields>(3, 5), Rand(0.0f, scr_width - 200.0f), -100.0f));
+				bClouds.back()->dir = dirs::down;
+				break;
 
+			case 1:
+				bClouds.push_back(air::FIELD::create(static_cast<fields>(3, 5), Rand(-100.0f, 0.0f), Rand(sky, ground)));
+				bClouds.back()->dir = dirs::right;
+				break;
 
+			case 2:
+				bClouds.push_back(air::FIELD::create(static_cast<fields>(3, 5), Rand(scr_width, scr_width + 100.0f), 
+					Rand(sky, ground)));
+				bClouds.back()->dir = dirs::left;
+				break;
+			}
+		}
+		if (!bClouds.empty())
+		{
+			for (air::BAG<air::FIELD*>::iterator cloud = bClouds.begin(); cloud < bClouds.end(); ++cloud)
+			{
+				if (!(*cloud)->move((*cloud)->dir, (float)(level)))
+				{
+					(*cloud)->Release();
+					bClouds.erase(cloud);
+					break;
+				}
+			}
+		}
 
 
 
@@ -1187,6 +1211,27 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 			if (Hero->get_angle() != 0)
 				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
+		}
+
+		if (!bClouds.empty())
+		{
+			for (int i = 0; i < bClouds.size(); ++i)
+			{
+				switch (bClouds[i]->get_type())
+				{
+				case fields::small_cloud:
+					Draw->DrawBitmap(bmpSmallCloud, bClouds[i]->rect);
+					break;
+
+				case fields::mid_cloud:
+					Draw->DrawBitmap(bmpMidCloud, bClouds[i]->rect);
+					break;
+
+				case fields::big_cloud:
+					Draw->DrawBitmap(bmpBigCloud, bClouds[i]->rect);
+					break;
+				}
+			}
 		}
 
 

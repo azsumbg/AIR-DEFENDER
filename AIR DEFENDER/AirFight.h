@@ -678,6 +678,7 @@ namespace air
 		FIELD(fields _what, float _sx, float _sy);
 
 	public:
+		dirs dir = dirs::stop;
 
 		fields get_type() const;
 
