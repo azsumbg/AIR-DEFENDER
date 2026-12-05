@@ -140,7 +140,7 @@ bool name_set{ false };
 
 bool hero_killed{ false };
 bool level_skipped = false;
-
+bool boss_active{ false };
 
 dirs nature_dir = dirs::stop;
 bool need_field_up{ false };
@@ -160,6 +160,13 @@ air::FIELD* Pause{ air::FIELD::create(fields::pause, 0, 0) };
 air::HERO* Hero{ nullptr };
 
 air::BAG<air::FIELD*>bClouds;
+
+air::BAG<air::EVILS*>bEvils;
+
+air::BAG<D2D1_RECT_F>bAssets;
+
+air::BAG<air::SHOT*>bEvilShots;
+air::BAG<air::SHOT*>bHeroShots;
 
 ///////////////////////////////////////////////////////////////
 
@@ -272,6 +279,7 @@ void InitGame()
 	name_set = false;
 	hero_killed = false;
 	level_skipped = false;
+	boss_active = false;
 
 	//////////////////////////////////////////////////
 
@@ -295,7 +303,16 @@ void InitGame()
 	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
 	Sun.bottom = Sun.top + 100.0f;
 
+	if (!bEvils.empty())for (size_t i = 0; i < bEvils.size(); ++i)FreeMem(&bEvils[i]);
+	bEvils.clear();
 
+	bAssets.clear();
+
+	if (!bEvilShots.empty())for (size_t i = 0; i < bEvilShots.size(); ++i)FreeMem(&bEvilShots[i]);
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())for (size_t i = 0; i < bHeroShots.size(); ++i)FreeMem(&bHeroShots[i]);
+	bHeroShots.clear();
 }
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
@@ -1145,9 +1162,66 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 666) == 66)
+		{
+			float sx{ Rand(-100.0f,scr_width + 100.0f) };
+			float sy{ -50.0f };
 
+			switch (Rand(0, 2))
+			{
+			case 0:
+				bEvils.push_back(air::EVILS::create(static_cast<evils>(Rand(0, 3)), sx, sy));
+				break;
 
+			case 1:
+				sx = Rand(-100.0f, 0.0f);
+				sy = Rand(0.0f, scr_height / 2.0f);
+				bEvils.push_back(air::EVILS::create(static_cast<evils>(Rand(0, 3)), sx, sy));
+				break;
 
+			case 2:
+				sx = Rand(scr_width, scr_width + 100.0f);
+				sy = Rand(0.0f, scr_height / 2.0f);
+				bEvils.push_back(air::EVILS::create(static_cast<evils>(Rand(0, 3)), sx, sy));
+				break;
+			}
+		}
+
+		if (!bEvils.empty() && Hero)
+		{
+			air::BAG<D2D1_RECT_F>tempAssets{ bAssets };
+
+			for (size_t i = 0; i < bEvils.size(); ++i)
+			{
+				air::EvilNextMove(bEvils[i], tempAssets, Hero->center);
+				int attack_rate{ 0 };
+
+				switch (bEvils[i]->state)
+				{
+				case states::patrol:
+					bEvils[i]->move((float)(level));
+					break;
+
+				case states::move:
+					bEvils[i]->move((float)(level));
+					break;
+
+				case states::attack:
+					attack_rate = bEvils[i]->attack();
+					if (attack_rate)
+					{
+						if (bEvils[i]->type != evils::amphibia)
+							bEvilShots.push_back(air::SHOT::create(ammo::bullet, bEvils[i]->start.x, bEvils[i]->start.y,
+								Hero->center.x, Hero->center.y, attack_rate));
+						else
+							bEvilShots.push_back(air::SHOT::create(ammo::bomb, bEvils[i]->start.x, bEvils[i]->start.y,
+								Hero->center.x, Hero->center.y, attack_rate));
+					}
+					break;
+				}
+			
+			}
+		}
 
 
 
@@ -1177,27 +1251,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (statBrush && txtBrush && hgltBrush && inactBrush && b1BckgBrush && b2BckgBrush && b3BckgBrush && nrmText)
-		{
-			Draw->FillRectangle(D2D1::RectF(0, 0, scr_width, 50.0f), statBrush);
-			Draw->FillRectangle(D2D1::RectF(0, ground, scr_width, scr_height), statBrush);
-			
-			Draw->FillRoundedRectangle(D2D1::RoundedRect(b1Rect, 20.0f, 15.0f), b1BckgBrush);
-			Draw->FillRoundedRectangle(D2D1::RoundedRect(b2Rect, 20.0f, 15.0f), b2BckgBrush);
-			Draw->FillRoundedRectangle(D2D1::RoundedRect(b3Rect, 20.0f, 15.0f), b3BckgBrush);
-
-			if (name_set)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, inactBrush);
-			else
-			{
-				if (b1Hglt)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, hgltBrush);
-				else Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, txtBrush);
-			}
-			if (b2Hglt)Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, hgltBrush);
-			else Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, txtBrush);
-			if (b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, hgltBrush);
-			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, txtBrush);
-		}
-
 		if (SunBrush)Draw->FillEllipse(D2D1::Ellipse(D2D1_POINT_2F(Sun.left + (Sun.right - Sun.left) / 2.0f,
 			Sun.top + (Sun.bottom - Sun.top) / 2.0f), (Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), SunBrush);
 
@@ -1211,6 +1264,50 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 			if (Hero->get_angle() != 0)
 				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
+		}
+
+		if (!bEvils.empty())
+		{
+			for (air::BAG<air::EVILS*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				int aframe{ (*evil)->get_frame() };
+				float an_angle{ (*evil)->get_fly_angle() };
+				an_angle += 180.0f;
+				
+				if (an_angle != 0 && (*evil)->type != evils::amphibia)
+					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(an_angle, (*evil)->center));
+
+				switch ((*evil)->type)
+				{
+				case evils::amphibia:
+					Draw->DrawBitmap(bmpAmphibia[aframe], Resizer(bmpAmphibia[aframe], (*evil)->start.x, (*evil)->start.y));
+					break;
+
+				case evils::bomber:
+					Draw->DrawBitmap(bmpBomber[aframe], Resizer(bmpBomber[aframe], (*evil)->start.x, (*evil)->start.y));
+					break;
+
+				case evils::boss1:
+					Draw->DrawBitmap(bmpBoss1[aframe], Resizer(bmpBoss1[aframe], (*evil)->start.x, (*evil)->start.y));
+					break;
+
+				case evils::boss2:
+					Draw->DrawBitmap(bmpBoss2[aframe], Resizer(bmpBoss2[aframe], (*evil)->start.x, (*evil)->start.y));
+					break;
+
+				case evils::fighter:
+					Draw->DrawBitmap(bmpFighter[aframe], Resizer(bmpFighter[aframe], (*evil)->start.x, (*evil)->start.y));
+					break;
+
+				case evils::small_fighter:
+					Draw->DrawBitmap(bmpSmallFighter[aframe], Resizer(bmpSmallFighter[aframe], (*evil)->start.x, 
+						(*evil)->start.y));
+					break;
+				}
+
+				if (an_angle != 0 && (*evil)->type != evils::amphibia)
+					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, (*evil)->center));
+			}
 		}
 
 		if (!bClouds.empty())
@@ -1236,6 +1333,27 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 
 	/////////////////////////////////////////////////////////////////////
+
+		if (statBrush && txtBrush && hgltBrush && inactBrush && b1BckgBrush && b2BckgBrush && b3BckgBrush && nrmText)
+		{
+			Draw->FillRectangle(D2D1::RectF(0, 0, scr_width, 50.0f), statBrush);
+			Draw->FillRectangle(D2D1::RectF(0, ground, scr_width, scr_height), statBrush);
+
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b1Rect, 20.0f, 15.0f), b1BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b2Rect, 20.0f, 15.0f), b2BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b3Rect, 20.0f, 15.0f), b3BckgBrush);
+
+			if (name_set)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, inactBrush);
+			else
+			{
+				if (b1Hglt)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, hgltBrush);
+				else Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, txtBrush);
+			}
+			if (b2Hglt)Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, txtBrush);
+			if (b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, txtBrush);
+		}
 
 		Draw->EndDraw();
 	}

@@ -367,19 +367,23 @@ namespace air
 			{
 				if (index >= next_pos)throw EXCEPTION(ERR_PARAM);
 
-				for (size_t i = index; i < next_pos; ++i)mPtr[i] = mPtr[i + 1];
+				for (size_t i = index; i < next_pos - 1; ++i)mPtr[i] = mPtr[i + 1];
 
-				--max_size;
-				--next_pos;
-
-				T* temp{ reinterpret_cast<T*>(realloc(mPtr, max_size * sizeof(T))) };
-
-				if (!temp)throw EXCEPTION();
-				else
+				if (max_size > 1)
 				{
-					mPtr = temp;
-					temp = nullptr;
+					--max_size;
+					--next_pos;
+
+					T* temp{ reinterpret_cast<T*>(realloc(mPtr, max_size * sizeof(T))) };
+
+					if (!temp)throw EXCEPTION();
+					else
+					{
+						mPtr = temp;
+						temp = nullptr;
+					}
 				}
+				else clear();
 			}
 		}
 
@@ -783,7 +787,7 @@ namespace air
 
 		void move(float gear);
 
-		void set_fly_angle(float sx, float sy);
+		void set_fly_angle();
 		float get_fly_angle() const;
 
 		int get_frame();
@@ -801,5 +805,5 @@ namespace air
 	void AIRFIGHT_API Sort(BAG<D2D1_RECT_F>& bag, D2D1_POINT_2F ref_point);
 	bool AIRFIGHT_API Intersect(D2D1_RECT_F first, D2D1_RECT_F second);
 
-	void AIRFIGHT_API EvilNextMove(EVILS& evil, BAG<D2D1_RECT_F>& assets, D2D1_POINT_2F hero_center);
+	void AIRFIGHT_API EvilNextMove(EVILS*& evil, BAG<D2D1_RECT_F>& assets, D2D1_POINT_2F hero_center);
 }
