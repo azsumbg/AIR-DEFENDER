@@ -115,7 +115,7 @@ ID2D1Bitmap* bmpPause[17]{ nullptr };
 
 ID2D1Bitmap* bmpBridge[4]{ nullptr };
 ID2D1Bitmap* bmpIsle[10]{ nullptr };
-ID2D1Bitmap* bmpRiver[89]{ nullptr };
+ID2D1Bitmap* bmpRiver[120]{ nullptr };
 
 ID2D1Bitmap* bmpHero[6]{ nullptr };
 
@@ -167,6 +167,8 @@ air::BAG<D2D1_RECT_F>bAssets;
 
 air::BAG<air::SHOT*>bEvilShots;
 air::BAG<air::SHOT*>bHeroShots;
+
+air::BAG<air::EXPLOSION*>bExplosions;
 
 ///////////////////////////////////////////////////////////////
 
@@ -243,7 +245,7 @@ void ReleaseResources()
 
 	for (int i = 0; i < 4; ++i)if (!FreeMem(&bmpBridge[i]))LogErr(L"Error releasing main bmpBridge set !");
 	for (int i = 0; i < 10; ++i)if (!FreeMem(&bmpIsle[i]))LogErr(L"Error releasing main bmpIsle set !");
-	for (int i = 0; i < 89; ++i)if (!FreeMem(&bmpRiver[i]))LogErr(L"Error releasing main bmpRiver set !");
+	for (int i = 0; i < 120; ++i)if (!FreeMem(&bmpRiver[i]))LogErr(L"Error releasing main bmpRiver set !");
 
 	for (int i = 0; i < 6; ++i)if (!FreeMem(&bmpHero[i]))LogErr(L"Error releasing main bmpHero set !");
 }
@@ -313,6 +315,9 @@ void InitGame()
 
 	if (!bHeroShots.empty())for (size_t i = 0; i < bHeroShots.size(); ++i)FreeMem(&bHeroShots[i]);
 	bHeroShots.clear();
+
+	if (!bExplosions.empty())for (size_t i = 0; i < bExplosions.size(); ++i)FreeMem(&bExplosions[i]);
+	bExplosions.clear();
 }
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
@@ -539,6 +544,43 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 					Hero->set_path(Hero->get_move_ex(), Hero->start.y);
 				else Hero->set_path(Hero->get_move_ex(), ground);
 				Hero->move((float)(level));
+				break;
+
+			case VK_DOWN:
+				if (Hero->get_angle() < 90.0f || Hero->get_angle() > 270.0f)Hero->set_path(Hero->get_move_ex(), ground);
+				else if (Hero->get_angle() == 90.0f || Hero->get_angle() == 270.0f)
+					Hero->set_path(Hero->get_move_ex(), Hero->start.y);
+				else Hero->set_path(Hero->get_move_ex(), sky);
+				Hero->move((float)(level));
+				break;
+
+			case VK_SHIFT:
+				bHeroShots.push_back(air::SHOT::create(ammo::bomb, Hero->center.x, Hero->center.y, Hero->get_move_ex(),
+					Hero->get_move_ey(), Hero->damage));
+				if (sound)mciSendString(L"play .\\res\\snd\\bomb.wav", NULL, NULL, NULL);
+				break;
+
+			case VK_CONTROL:
+				if (!bEvils.empty())
+				{
+					air::BAG<D2D1_RECT_F>bEvilRects(bEvils.size());
+					for (size_t i = 0; i < bEvils.size(); ++i)bEvilRects.push_back(bEvils[i]->rect);
+
+					Sort(bEvilRects, Hero->center);
+
+					float shotX = bEvilRects[0].left + (bEvilRects[0].right - bEvilRects[0].left) / 2.0f;
+					float shotY = bEvilRects[0].top + (bEvilRects[0].bottom - bEvilRects[0].top) / 2.0f;
+
+					bHeroShots.push_back(air::SHOT::create(ammo::bullet, Hero->center.x, Hero->center.y, shotX,
+						shotY, Hero->damage));
+					if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
+				}
+				else
+				{
+					bHeroShots.push_back(air::SHOT::create(ammo::bullet, Hero->center.x, Hero->center.y, Hero->get_move_ex(),
+						Hero->get_move_ey(), Hero->damage));
+					if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
+				}
 				break;
 			}
 		}
@@ -934,12 +976,13 @@ void CreateResources()
 					ErrExit(eD2D);
 				}
 			}
-			for (int i = 0; i < 89; ++i)
+			for (int i = 0; i < 120; ++i)
 			{
 				wchar_t name[100]{ L".\\res\\img\\field\\river\\0" };
 				wchar_t add[5]{ L"\0" };
 
-				if (i < 10)wcscat_s(name, L"0");
+				if (i < 10)wcscat_s(name, L"00");
+				else if (i < 100)wcscat_s(name, L"0");
 
 				wsprintf(add, L"%d", i);
 
@@ -1209,22 +1252,83 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				case states::attack:
 					attack_rate = bEvils[i]->attack();
 					if (attack_rate)
-					{
-						if (bEvils[i]->type != evils::amphibia)
-							bEvilShots.push_back(air::SHOT::create(ammo::bullet, bEvils[i]->start.x, bEvils[i]->start.y,
-								Hero->center.x, Hero->center.y, attack_rate));
-						else
-							bEvilShots.push_back(air::SHOT::create(ammo::bomb, bEvils[i]->start.x, bEvils[i]->start.y,
-								Hero->center.x, Hero->center.y, attack_rate));
-					}
+						bEvilShots.push_back(air::SHOT::create(ammo::bullet, bEvils[i]->start.x, bEvils[i]->start.y,
+							Hero->center.x, Hero->center.y, attack_rate));
 					break;
 				}
-			
 			}
 		}
 
+		if (!bHeroShots.empty())
+		{
+			for (air::BAG<air::SHOT*>::iterator shot = bHeroShots.begin(); shot < bHeroShots.end(); ++shot)
+			{
+				if (!(*shot)->move((float)(level)))
+				{
+					if ((*shot)->get_type() == ammo::bomb)bExplosions.push_back(air::EXPLOSION::create((*shot)->start.x,
+						(*shot)->start.y, true));
+					if (sound)mciSendString(L"play .\\res\\snd\\bomb.wav", NULL, NULL, NULL);
+					(*shot)->Release();
+					bHeroShots.erase(shot);
+					break;
+				}
+			}
+		}
 
+		if (!bEvilShots.empty())
+		{
+			for (air::BAG<air::SHOT*>::iterator shot = bEvilShots.begin(); shot < bEvilShots.end(); ++shot)
+			{
+				if (!(*shot)->move((float)(level)))
+				{
+					(*shot)->Release();
+					bEvilShots.erase(shot);
+					break;
+				}
+			}
+		}
 
+		if (!bEvils.empty() && !bHeroShots.empty())
+		{
+			bool killed = false;
+
+			for (air::BAG<air::EVILS*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				for (air::BAG<air::SHOT*>::iterator shot = bHeroShots.begin(); shot < bHeroShots.end(); ++shot)
+				{
+					if (air::Intersect((*evil)->rect, (*shot)->rect))
+					{
+						(*evil)->lifes -= ((*shot)->damage - (*evil)->armor);
+						
+						if ((*evil)->lifes > 0)
+						{
+							if (sound)mciSendString(L"play .\\res\\snd\\hit.wav", NULL, NULL, NULL);
+							bExplosions.push_back(air::EXPLOSION::create((*shot)->center.x, (*shot)->center.y, true));
+							(*shot)->Release();
+							bHeroShots.erase(shot);
+							break;
+						}
+						else
+						{
+							if (sound)mciSendString(L"play .\\res\\snd\\boom.wav", NULL, NULL, NULL);
+							bExplosions.push_back(air::EXPLOSION::create((*evil)->start.x, (*evil)->start.y, false));
+							
+							score += 10 * level;
+
+							(*evil)->Release();
+							bEvils.erase(evil);
+							killed = true;
+
+							(*shot)->Release();
+							bHeroShots.erase(shot);
+							break;
+						}
+					}
+				}
+
+				if (killed)break;
+			}
+		}
 
 	// DRAW THINGS ******************************************************
 
@@ -1254,25 +1358,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		if (SunBrush)Draw->FillEllipse(D2D1::Ellipse(D2D1_POINT_2F(Sun.left + (Sun.right - Sun.left) / 2.0f,
 			Sun.top + (Sun.bottom - Sun.top) / 2.0f), (Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), SunBrush);
 
-		if (Hero)
-		{
-			if (Hero->get_angle() != 0)
-				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(Hero->get_angle(), Hero->center));
-
-			Draw->DrawBitmap(bmpHero[Hero->get_frame()], Resizer(bmpHero[Hero->get_frame()],
-				Hero->start.x, Hero->start.y));
-
-			if (Hero->get_angle() != 0)
-				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
-		}
-
 		if (!bEvils.empty())
 		{
 			for (air::BAG<air::EVILS*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
 			{
 				int aframe{ (*evil)->get_frame() };
 				float an_angle{ (*evil)->get_fly_angle() };
-				an_angle += 180.0f;
 				
 				if (an_angle != 0 && (*evil)->type != evils::amphibia)
 					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(an_angle, (*evil)->center));
@@ -1310,6 +1401,52 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (Hero)
+		{
+			if (Hero->get_angle() != 0)
+				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(Hero->get_angle(), Hero->center));
+
+			Draw->DrawBitmap(bmpHero[Hero->get_frame()], Resizer(bmpHero[Hero->get_frame()],
+				Hero->start.x, Hero->start.y));
+
+			if (Hero->get_angle() != 0)
+				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
+		}
+		
+		if (!bEvilShots.empty())
+		{
+			for (air::BAG<air::SHOT*>::iterator shot = bEvilShots.begin(); shot < bEvilShots.end(); ++shot)
+			{
+				switch ((*shot)->get_type())
+				{
+				case ammo::bomb:
+					Draw->DrawBitmap(bmpBomb, (*shot)->rect);
+					break;
+
+				case ammo::bullet:
+					Draw->DrawBitmap(bmpBullet, (*shot)->rect);
+					break;
+				}
+			}
+		}
+
+		if (!bHeroShots.empty())
+		{
+			for (air::BAG<air::SHOT*>::iterator shot = bHeroShots.begin(); shot < bHeroShots.end(); ++shot)
+			{
+				switch ((*shot)->get_type())
+				{
+				case ammo::bomb:
+					Draw->DrawBitmap(bmpBomb, (*shot)->rect);
+					break;
+
+				case ammo::bullet:
+					Draw->DrawBitmap(bmpBullet, (*shot)->rect);
+					break;
+				}
+			}
+		}
+		
 		if (!bClouds.empty())
 		{
 			for (int i = 0; i < bClouds.size(); ++i)
@@ -1326,6 +1463,23 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 				case fields::big_cloud:
 					Draw->DrawBitmap(bmpBigCloud, bClouds[i]->rect);
+					break;
+				}
+			}
+		}
+
+		if (!bExplosions.empty())
+		{
+			for (air::BAG<air::EXPLOSION*>::iterator expl = bExplosions.begin(); expl < bExplosions.end(); ++expl)
+			{
+				int aframe = (*expl)->get_frame();
+
+				if (aframe >= 0)Draw->DrawBitmap(bmpExplosion[aframe], (*expl)->rect);
+				else
+				{
+					(*expl)->Release();
+					bExplosions.erase(expl);
+					if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
 					break;
 				}
 			}
