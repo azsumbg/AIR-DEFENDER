@@ -69,8 +69,10 @@ namespace air
 	{
 	private:
 		float opacity{ 1.0f };
-		int delay{ 80 };
+		int delay{ 40 };
 		int max_delay{ delay };
+
+		bool _taken = false;
 
 	public:
 		assets type{ assets::points };
@@ -79,6 +81,10 @@ namespace air
 		FADING(assets what, float sx, float sy);
 
 		float get_opacity();
+
+		void taken();
+
+		bool is_taken()const;
 	};
 
 	template<typename T> class BAG
@@ -185,7 +191,6 @@ namespace air
 		T& operator[] (size_t index)
 		{
 			if (!mPtr)throw EXCEPTION(ERR_PTR);
-			else if (index >= next_pos)throw EXCEPTION(ERR_INDEX);
 			
 			return mPtr[index];
 		}

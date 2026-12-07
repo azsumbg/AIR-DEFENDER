@@ -162,7 +162,7 @@ air::BAG<air::FIELD*>bClouds;
 
 air::BAG<air::EVILS*>bEvils;
 
-air::BAG<D2D1_RECT_F>bAssets;
+air::BAG<air::FADING>bAssets;
 
 air::BAG<air::SHOT*>bEvilShots;
 air::BAG<air::SHOT*>bHeroShots;
@@ -1235,7 +1235,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 		if (!bEvils.empty() && Hero)
 		{
-			air::BAG<D2D1_RECT_F>tempAssets{ bAssets };
+			air::BAG<D2D1_RECT_F>tempAssets(bAssets.size());
+
+			if (!bAssets.empty())
+				for (int i = 0; i < bAssets.size(); ++i)tempAssets[i] = bAssets[i].position;
 
 			for (size_t i = 0; i < bEvils.size(); ++i)
 			{
@@ -1316,6 +1319,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 							if (sound)mciSendString(L"play .\\res\\snd\\boom.wav", NULL, NULL, NULL);
 							bExplosions.push_back(air::EXPLOSION::create((*evil)->start.x, (*evil)->start.y, false));
 							
+							if (Rand(0, 4) == 2)
+								bAssets.push_back(air::FADING(static_cast<assets>(Rand(0, 3)), 
+									(*evil)->center.x, (*evil)->center.y));
+
 							score += 10 * level;
 
 							(*evil)->Release();
@@ -1362,6 +1369,43 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 			}
 		}
+
+		if (!bAssets.empty() && Hero)
+		{
+			for (air::BAG<air::FADING>::iterator asset = bAssets.begin(); asset < bAssets.end(); ++asset)
+			{
+				if (asset->is_taken())continue;
+				else if (air::Intersect(Hero->rect, asset->position))
+				{
+					asset->taken();
+
+					switch (asset->type)
+					{
+					case assets::armor:
+						++Hero->armor;
+						if (sound)mciSendString(L"play .\\res\\snd\\armor.wav", NULL, NULL, NULL);
+						break;
+
+					case assets::gun:
+						++Hero->damage;
+						if (sound)mciSendString(L"play .\\res\\snd\\upgrade.wav", NULL, NULL, NULL);
+						break;
+
+					case assets::points:
+						score += 20 + level;
+						if (sound)mciSendString(L"play .\\res\\snd\\points.wav", NULL, NULL, NULL);
+						break;
+
+					case assets::repair:
+						if (Hero->lifes + 50 <= 100)Hero->lifes += 50;
+						else Hero->lifes = 100;
+						if (sound)mciSendString(L"play .\\res\\snd\\lifes.wav", NULL, NULL, NULL);
+						break;
+					}
+				}
+			}
+		}
+
 
 	// DRAW THINGS ******************************************************
 
@@ -1538,6 +1582,40 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		}
 		else if (!Hero)GameOver();
 
+		if (!bAssets.empty())
+		{
+			for (int i = 0; i < bAssets.size(); ++i)
+			{
+				float this_opacity{ bAssets[i].get_opacity() };
+
+				if (this_opacity >= 0)
+				{
+					switch (bAssets[i].type)
+					{
+					case assets::armor:
+						Draw->DrawBitmap(bmpArmor, bAssets[i].position, this_opacity);
+						break;
+
+					case assets::gun:
+						Draw->DrawBitmap(bmpGun, bAssets[i].position, this_opacity);
+						break;
+
+					case assets::points:
+						Draw->DrawBitmap(bmpPoints, bAssets[i].position, this_opacity);
+						break;
+
+					case assets::repair:
+						Draw->DrawBitmap(bmpLifes, bAssets[i].position, this_opacity);
+						break;
+					}
+				}
+				else
+				{
+					bAssets.erase(i);
+					break;
+				}
+			}
+		}
 
 	/////////////////////////////////////////////////////////////////////
 
