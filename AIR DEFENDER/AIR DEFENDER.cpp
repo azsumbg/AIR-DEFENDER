@@ -121,8 +121,7 @@ ID2D1Bitmap* bmpHero[6]{ nullptr };
 
 //////////////////////////////////////////////////////////////
 
-int mins{ 0 };
-int secs{ 300 };
+float secs{ 240.0f };
 
 int level{ 1 };
 int score{ 0 };
@@ -271,8 +270,7 @@ void GameOver()
 }
 void InitGame()
 {
-	mins = 0;
-	secs = 300;
+	secs = 240.0f;
 
 	level = 1;
 	score = 0;
@@ -488,6 +486,11 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 
 			return true;
 		}
+		break;
+
+	case WM_TIMER:
+		if (pause)break;
+		if (secs > 0)--secs;
 		break;
 
 	case WM_COMMAND:
@@ -1205,7 +1208,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 666) == 66)
+		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 333) == 66)
 		{
 			float sx{ Rand(-100.0f,scr_width + 100.0f) };
 			float sy{ -50.0f };
@@ -1330,6 +1333,36 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!bEvilShots.empty() && Hero)
+		{
+			for (air::BAG<air::SHOT*>::iterator shot = bEvilShots.begin(); shot < bEvilShots.end(); ++shot)
+			{
+				if (air::Intersect((*shot)->rect, Hero->rect))
+				{
+					if (sound)mciSendString(L"play .\\res\\snd\\hit.wav", NULL, NULL, NULL);
+					Hero->lifes -= (*shot)->damage - Hero->armor;
+					
+					if (Hero->lifes > 0)
+					{
+						bExplosions.push_back(air::EXPLOSION::create((*shot)->center.x, (*shot)->center.y, true));
+						(*shot)->Release();
+						bEvilShots.erase(shot);
+						break;
+					}
+					else
+					{
+						bExplosions.push_back(air::EXPLOSION::create(Hero->center.x, Hero->center.y, false));
+						hero_killed = true;
+						(*shot)->Release();
+						bEvilShots.erase(shot);
+						delete Hero;
+						Hero = nullptr;
+						break;
+					}
+				}
+			}
+		}
+
 	// DRAW THINGS ******************************************************
 
 		Draw->BeginDraw();
@@ -1396,6 +1429,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					break;
 				}
 
+				Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 1.5f, (*evil)->start.y - 5.0f), txtBrush, 4.0f);
+
 				if (an_angle != 0 && (*evil)->type != evils::amphibia)
 					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, (*evil)->center));
 			}
@@ -1408,6 +1444,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 			Draw->DrawBitmap(bmpHero[Hero->get_frame()], Resizer(bmpHero[Hero->get_frame()],
 				Hero->start.x, Hero->start.y));
+
+			if (Hero->lifes > 0)
+				Draw->DrawLine(D2D1_POINT_2F(Hero->start.x + 15.0f, Hero->end.y - 5.0f),
+					D2D1_POINT_2F(Hero->start.x + (float)(Hero->lifes) / 1.5f, Hero->end.y - 5.0f), txtBrush, 4.0f);
+
+			if (nrmText && txtBrush)
+			{
+				int size{ 0 };
+				for (int i = 0; i < 16; ++i)
+				{
+					if (current_player[i] != L'\0')++size;
+					else break;
+				}
+				Draw->DrawTextW(current_player, size, nrmText, D2D1::RectF(Hero->start.x, Hero->end.y + 2.0f,
+					Hero->end.x + 30.0f, Hero->end.y + 2.0f), txtBrush);
+			}
 
 			if (Hero->get_angle() != 0)
 				Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
@@ -1484,6 +1536,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 			}
 		}
+		else if (!Hero)GameOver();
 
 
 	/////////////////////////////////////////////////////////////////////
@@ -1508,6 +1561,56 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			if (b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, hgltBrush);
 			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, txtBrush);
 		}
+
+		// STATUS ***********************************
+
+		if (hgltBrush && nrmText && midText && Hero)
+		{
+			wchar_t stat_txt[150]{ L"\0" };
+			wchar_t add[5]{ L"\0" };
+			int txt_size{ 0 };
+
+			swprintf_s(stat_txt, 150, L"%.3f до бойния кораб", secs / 100.0f);
+
+			for (int i = 0; i < 150; ++i)
+			{
+				if (stat_txt[i] != '\0')++txt_size;
+				else break;
+			}
+
+			Draw->DrawTextW(stat_txt, txt_size, nrmText, D2D1::RectF(scr_width - 250.0f, sky + 10.0f, scr_width, sky + 150.0f),
+				hgltBrush);
+
+			wcscpy_s(stat_txt, L"броня: ");
+
+			wsprintf(add, L"%d", Hero->armor);
+			wcscat_s(stat_txt, add);
+
+			wcscat_s(stat_txt, L", сила: ");
+			wsprintf(add, L"%d", Hero->damage);
+			wcscat_s(stat_txt, add);
+
+			wcscat_s(stat_txt, L", ниво: ");
+			wsprintf(add, L"%d", level);
+			wcscat_s(stat_txt, add);
+
+			wcscat_s(stat_txt, L", точки: ");
+			wsprintf(add, L"%d", score);
+			wcscat_s(stat_txt, add);
+
+			txt_size = 0;
+
+			for (int i = 0; i < 150; ++i)
+			{
+				if (stat_txt[i] != L'\0')++txt_size;
+				else break;
+			}
+
+			Draw->DrawTextW(stat_txt, txt_size, midText, D2D1::RectF(10.0f, ground + 4.0f, scr_width, scr_height), hgltBrush);
+		}
+
+
+		/////////////////////////////////////////////
 
 		Draw->EndDraw();
 	}
