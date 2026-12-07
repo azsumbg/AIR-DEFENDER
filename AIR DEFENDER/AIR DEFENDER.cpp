@@ -1174,7 +1174,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			FieldsBag.push_front(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, FieldsBag.front()->start.y - 700.0f));
 		}
 
-		if (bClouds.size() < 5 && Rand(0, 333) == 66)
+		if (bClouds.size() < 5 && Rand(0, 222) == 66)
 		{
 			switch (Rand(0, 2))
 			{
@@ -1208,7 +1208,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 333) == 66)
+		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 100) == 66)
 		{
 			float sx{ Rand(-100.0f,scr_width + 100.0f) };
 			float sy{ -50.0f };
@@ -1406,8 +1406,40 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!bAssets.empty() && !bEvils.empty())
+		{
+			for (air::BAG<air::EVILS*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				for (air::BAG<air::FADING>::iterator asset = bAssets.begin(); asset < bAssets.end(); ++asset)
+				{
+					if (asset->is_taken())continue;
+					else if (air::Intersect((*evil)->rect, asset->position))
+					{
+						switch (asset->type)
+						{
+						case assets::armor:
+							++(*evil)->armor;
+							break;
 
-	// DRAW THINGS ******************************************************
+						case assets::gun:
+							++(*evil)->damage;
+							break;
+
+						case assets::repair:
+							if ((*evil)->lifes + 20 <= (*evil)->max_lifes)(*evil)->lifes += 20;
+							else (*evil)->lifes = (*evil)->max_lifes;
+						}
+
+						asset->taken();
+						break;
+					}
+				}
+			}
+		
+		}
+		
+		
+		// DRAW THINGS ******************************************************
 
 		Draw->BeginDraw();
 

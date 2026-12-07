@@ -69,7 +69,7 @@ namespace air
 	{
 	private:
 		float opacity{ 1.0f };
-		int delay{ 40 };
+		int delay{ 20 };
 		int max_delay{ delay };
 
 		bool _taken = false;
@@ -791,6 +791,7 @@ namespace air
 		states state{ states::patrol };
 		
 		int lifes{ 0 };
+		int max_lifes{ 0 };
 		int damage{ 0 };
 		int armor{ 0 };
 
