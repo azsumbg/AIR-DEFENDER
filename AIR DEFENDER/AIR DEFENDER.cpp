@@ -77,6 +77,9 @@ ID2D1SolidColorBrush* statBrush{ nullptr };
 ID2D1SolidColorBrush* txtBrush{ nullptr };
 ID2D1SolidColorBrush* hgltBrush{ nullptr };
 ID2D1SolidColorBrush* inactBrush{ nullptr };
+ID2D1SolidColorBrush* blackBrush{ nullptr };
+ID2D1SolidColorBrush* lifeBrush{ nullptr };
+
 
 IDWriteFactory* iWriteFactory{ nullptr };
 IDWriteTextFormat* nrmText{ nullptr };
@@ -207,6 +210,8 @@ void ReleaseResources()
 	if (!FreeMem(&hgltBrush))LogErr(L"Error releasing hgltBrush !");
 	if (!FreeMem(&inactBrush))LogErr(L"Error releasing inactBrush !");
 	if (!FreeMem(&statBrush))LogErr(L"Error releasing statBrush !");
+	if (!FreeMem(&blackBrush))LogErr(L"Error releasing blackBrush !");
+	if (!FreeMem(&lifeBrush))LogErr(L"Error releasing lifeBrush !");
 
 	if (!FreeMem(&iWriteFactory))LogErr(L"Error releasing main D2D1WriteFactory !");
 	if (!FreeMem(&nrmText))LogErr(L"Error releasing main nrmText !");
@@ -828,6 +833,8 @@ void CreateResources()
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Navy), &txtBrush);
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Gold), &hgltBrush);
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Maroon), &inactBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Black), &blackBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::LimeGreen), &lifeBrush);
 
 			if (hr != S_OK)
 			{
@@ -1367,7 +1374,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (!boss_active && bEvils.size() < 8 + level && Rand(0, 100) == 66)
+		if (!boss_active && bEvils.size() < 5 + level && Rand(0, 100) == 66)
 		{
 			float sx{ Rand(-100.0f,scr_width + 100.0f) };
 			float sy{ -50.0f };
@@ -1665,7 +1672,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 
 				Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
-					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 1.5f, (*evil)->start.y - 5.0f), txtBrush, 4.0f);
+					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->max_lifes) / 1.5f, (*evil)->start.y - 5.0f), 
+					blackBrush, 5.5f);
+
+				Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 1.5f, (*evil)->start.y - 5.0f), lifeBrush, 4.0f);
 
 				if (an_angle != 0 && (*evil)->type != evils::amphibia)
 					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, (*evil)->center));
@@ -1682,7 +1693,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 			if (Hero->lifes > 0)
 				Draw->DrawLine(D2D1_POINT_2F(Hero->start.x + 15.0f, Hero->end.y - 5.0f),
-					D2D1_POINT_2F(Hero->start.x + (float)(Hero->lifes) / 1.5f, Hero->end.y - 5.0f), txtBrush, 4.0f);
+					D2D1_POINT_2F(Hero->start.x + 100.0f / 1.5f, Hero->end.y - 5.0f), blackBrush, 5.5f);
+
+			if (Hero->lifes > 0)
+				Draw->DrawLine(D2D1_POINT_2F(Hero->start.x + 15.0f, Hero->end.y - 5.0f),
+					D2D1_POINT_2F(Hero->start.x + (float)(Hero->lifes) / 1.5f, Hero->end.y - 5.0f), lifeBrush, 4.0f);
 
 			if (nrmText && txtBrush)
 			{
@@ -1771,7 +1786,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 			}
 		}
-		else if (!Hero)GameOver();
+		else if (!Hero)
+		{
+			Draw->EndDraw();
+			GameOver();
+		}
 
 		if (!bAssets.empty())
 		{
