@@ -318,6 +318,96 @@ void InitGame()
 	bExplosions.clear();
 }
 
+void LevelUp()
+{
+	if (!level_skipped)
+	{
+		if (bigText && hgltBrush)
+		{
+
+			for (int i = 0; i < level * 20 + 240; ++i)
+			{
+				wchar_t txt[50]{ L"БОНУС: " };
+				wchar_t add[5]{ L"\0" };
+
+				int size = 0;
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(txt, add);
+				wcscat_s(txt, L" !");
+
+				for (int j = 0; j < 50; ++j)
+				{
+					if (txt[j] != '\0')++size;
+					else break;
+				}
+
+				Draw->BeginDraw();
+				Draw->DrawBitmap(bmpPause[Pause->get_frame()], FULL_SCREEN);
+				Draw->DrawTextW(txt, size, bigText, D2D1::RectF(scr_width / 2.0f - 200.0f, scr_height / 2.0f - 50.0f,
+					scr_width, scr_height), hgltBrush);
+				Draw->EndDraw();
+				if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+				Sleep(10);
+			}
+		}
+
+		if (sound)mciSendString(L"play .\\res\\snd\\bonus.wav", NULL, NULL, NULL);
+		
+		score += level * 20 + 240;
+
+		Sleep(2000);
+	}
+
+	level_skipped = false;
+	boss_active = false;
+
+	++level;
+
+	secs = 240.0f + (float)(level * 20);
+
+	nature_dir = dirs::down;
+	need_field_up = false;
+	need_field_down = false;
+
+	if (!FieldsBag.empty())for (int i = 0; i < FieldsBag.size(); ++i)FreeMem(&FieldsBag[i]);
+	FieldsBag.clear();
+	for (float y = -700.0f; y < 2.0f * 700.0f; y += 700.0f)
+		FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, y));
+
+	if (!bClouds.empty())for (int i = 0; i < bClouds.size(); ++i)FreeMem(&bClouds[i]);
+	bClouds.clear();
+
+	if (Hero)delete Hero;
+	Hero = new air::HERO(Rand(20.0f, scr_width - 80.0f), Rand(scr_height / 2.0f, ground - 80.0f));
+
+	Sun.left = Rand(50.0f, scr_width - 90.0f);
+	Sun.right = Sun.left + 80.0f;
+	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
+	Sun.bottom = Sun.top + 100.0f;
+
+	if (!bEvils.empty())for (size_t i = 0; i < bEvils.size(); ++i)FreeMem(&bEvils[i]);
+	bEvils.clear();
+
+	bAssets.clear();
+
+	if (!bEvilShots.empty())for (size_t i = 0; i < bEvilShots.size(); ++i)FreeMem(&bEvilShots[i]);
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())for (size_t i = 0; i < bHeroShots.size(); ++i)FreeMem(&bHeroShots[i]);
+	bHeroShots.clear();
+
+	if (!bExplosions.empty())for (size_t i = 0; i < bExplosions.size(); ++i)FreeMem(&bExplosions[i]);
+	bExplosions.clear();
+
+	Draw->BeginDraw();
+	Draw->DrawBitmap(bmpLevel, FULL_SCREEN);
+	Draw->EndDraw();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\levelup.wav", NULL, NULL, NULL);
+	Sleep(4000);
+}
+
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (ReceivedMsg)
@@ -489,8 +579,19 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		break;
 
 	case WM_TIMER:
-		if (pause)break;
+		if (pause || boss_active)break;
 		if (secs > 0)--secs;
+		else
+		{
+			boss_active = true;
+
+			if (Rand(0, 1) == 0)
+				bEvils.push_back(air::EVILS::create(evils::boss1, Rand(0.0f, scr_width - 200.0f), -100.0f));
+			else 
+				bEvils.push_back(air::EVILS::create(evils::boss2, Rand(0.0f, scr_width - 200.0f), -100.0f));
+
+			if (sound)mciSendString(L"play .\\res\\snd\\boss.wav", NULL, NULL, NULL);
+		}
 		break;
 
 	case WM_COMMAND:
@@ -518,7 +619,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				break;
 			}
 			level_skipped = true;
-			//LevelUp();
+			LevelUp();
 			break;
 
 		case mExit:
@@ -1723,6 +1824,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		/////////////////////////////////////////////
 
 		Draw->EndDraw();
+
+		if (boss_active && bEvils.empty() && bExplosions.empty())LevelUp();
 	}
 
 	std::remove(tmp_file);
