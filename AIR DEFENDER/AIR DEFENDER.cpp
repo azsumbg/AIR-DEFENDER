@@ -257,14 +257,72 @@ void ErrExit(int what_happened)
 	ReleaseResources();
 	exit(1);
 }
+BOOL CheckRecord()
+{
+	if (score < 1)return no_record;
 
+	int result{ 0 };
+	CheckFile(rec_file, &result);
+
+	if (result == FILE_NOT_EXIST)
+	{
+		std::wofstream rec{ rec_file };
+		rec << score << std::endl;
+		for (int i = 0; i < 16; ++i)rec << static_cast<int>(current_player[i]) << std::endl;
+		rec.close();
+
+		return first_record;
+	}
+	else
+	{
+		std::wifstream check(rec_file);
+		check >> result;
+		check.close();
+	}
+
+	if (result < score)
+	{
+		std::wofstream rec{ rec_file };
+		rec << score << std::endl;
+		for (int i = 0; i < 16; ++i)rec << static_cast<int>(current_player[i]) << std::endl;
+		rec.close();
+
+		return record;
+	}
+
+	return no_record;
+}
 void GameOver()
 {
 	KillTimer(bHwnd, bTimer);
 	PlaySound(NULL, NULL, NULL);
 
+	switch (CheckRecord())
+	{
+	case no_record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpLoose, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\loose.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
 
+	case first_record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpWin, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\win.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
 
+	case record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpLoose, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\record.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
+	}
 
 	PostQuitMessage(0);
 }
