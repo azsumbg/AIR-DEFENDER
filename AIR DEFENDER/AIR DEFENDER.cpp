@@ -380,7 +380,63 @@ void InitGame()
 	if (!bExplosions.empty())for (size_t i = 0; i < bExplosions.size(); ++i)FreeMem(&bExplosions[i]);
 	bExplosions.clear();
 }
+void HallofFame()
+{
+	int result{ 0 };
 
+	CheckFile(rec_file, &result);
+
+	if (result == FILE_NOT_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		MessageBox(bHwnd, L"Все още няма рекорд на играта !\n\nПостарай се повече !", L"Липсва файл !",
+			MB_OK | MB_APPLMODAL | MB_ICONASTERISK);
+		return;
+	}
+
+	wchar_t txt[75]{ L"НАЙ-ДОБЪР ПИЛОТ: " };
+	wchar_t saved_player[16]{ L"0" };
+	wchar_t saved_score[5]{ L"0" };
+
+	result = 0;
+
+	std::wifstream rec{ rec_file };
+	rec >> result;
+	wsprintf(saved_score, L"%d", result);
+
+	for (int i = 0; i < 16; ++i)
+	{
+		int letter = 0;
+		rec >> letter;
+
+		saved_player[i] = static_cast<wchar_t>(letter);
+	}
+
+	rec.close();
+
+	wcscat_s(txt, saved_player);
+	wcscat_s(txt, L"\n\nСВЕТОВЕН РЕКОРД: ");
+	wcscat_s(txt, saved_score);
+
+	result = 0;
+
+	for (int i = 0; i < 75; ++i)
+	{
+		if (txt[i] != '\0')++result;
+		else break;
+	}
+
+	if (bigText && hgltBrush)
+	{
+		Draw->BeginDraw();
+		Draw->Clear(D2D1::ColorF(D2D1::ColorF::DarkViolet));
+		Draw->DrawTextW(txt, result, bigText, D2D1::RectF(50.0f, 100.0f, scr_width, scr_height), hgltBrush);
+		Draw->EndDraw();
+	}
+	if (sound)mciSendString(L"play .\\res\\snd\\showrec.wav", NULL, NULL, NULL);
+
+	Sleep(4000);
+}
 void LevelUp()
 {
 	if (!level_skipped)
@@ -689,6 +745,11 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			SendMessage(hwnd, WM_CLOSE, NULL, NULL);
 			break;
 
+
+
+		case mHoF:
+			HallofFame();
+			break;
 		}
 		break;
 
