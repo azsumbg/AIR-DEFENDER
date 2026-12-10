@@ -322,7 +322,7 @@ void GameOver()
 
 	case record:
 		Draw->BeginDraw();
-		Draw->DrawBitmap(bmpLoose, FULL_SCREEN);
+		Draw->DrawBitmap(bmpRecord, FULL_SCREEN);
 		Draw->EndDraw();
 		if (sound)PlaySound(L".\\res\\snd\\record.wav", NULL, SND_SYNC);
 		else Sleep(4000);
@@ -504,6 +504,46 @@ void LevelUp()
 	Sun.right = Sun.left + 80.0f;
 	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
 	Sun.bottom = Sun.top + 100.0f;
+
+	D2D1_GRADIENT_STOP gSunStops[5]{};
+	gSunStops[0].position = 0;
+	gSunStops[0].color = D2D1::ColorF(D2D1::ColorF::Khaki);
+	gSunStops[1].position = 0.25f;
+	gSunStops[1].color = D2D1::ColorF(D2D1::ColorF::Yellow);
+	gSunStops[2].position = 0.50f;
+	gSunStops[2].color = D2D1::ColorF(D2D1::ColorF::Gold);
+	gSunStops[3].position = 0.75f;
+	gSunStops[3].color = D2D1::ColorF(D2D1::ColorF::DarkOrange);
+	gSunStops[4].position = 1.0f;
+	gSunStops[4].color = D2D1::ColorF(D2D1::ColorF::Black);
+
+	ID2D1GradientStopCollection* gColl{ nullptr };
+
+	HRESULT hr = Draw->CreateGradientStopCollection(gSunStops, 5, &gColl);
+	if (hr != S_OK)
+	{
+		LogErr(L"Error creating main D2D1 Gradient Stop Collection for Sun Radial Gradient Brush !");
+		ErrExit(eD2D);
+	}
+	if (gColl)
+	{
+		hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(Sun.left +
+			(Sun.right - Sun.left) / 2.0f, Sun.top + (Sun.bottom - Sun.top) / 2.0f), D2D1::Point2F(0, 0),
+			(Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), gColl, &SunBrush);
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1 Radial Gradient Brush for Sun !");
+			ErrExit(eD2D);
+		}
+
+		if (!FreeMem(&gColl))
+		{
+			LogErr(L"Error releasin D2D1 Radial Gradientstop collection !");
+			ErrExit(eD2D);
+		}
+
+	}
+
 
 	if (!bEvils.empty())for (size_t i = 0; i < bEvils.size(); ++i)FreeMem(&bEvils[i]);
 	bEvils.clear();
@@ -810,6 +850,57 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 					if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
 				}
 				break;
+			}
+		}
+		break;
+
+	case WM_LBUTTONDOWN:
+		if (HIWORD(lParam) * scale_y > 50)
+		{
+			if (!pause)
+			{
+				pause = true;
+				break;
+			}
+			else
+			{
+				pause = false;
+				break;
+			}
+		}
+		else
+		{
+			if (LOWORD(lParam) * scale_x >= b1Rect.left && LOWORD(lParam) * scale_x <= b1Rect.right)
+			{
+				if (name_set)
+				{
+					if (sound)mciSendString(L"play .\\res\\snd\\negative.wav", NULL, NULL, NULL);
+					break;
+				}
+				if (sound)mciSendString(L"play .\\res\\snd\\select.wav", NULL, NULL, NULL);
+				if (DialogBox(bIns, MAKEINTRESOURCE(IDD_PLAYER), hwnd, &DlgProc) == IDOK)name_set = true;
+				break;
+			}
+			else if (LOWORD(lParam) * scale_x >= b2Rect.left && LOWORD(lParam) * scale_x <= b2Rect.right)
+			{
+				mciSendString(L"play .\\res\\snd\\select.wav", NULL, NULL, NULL);
+
+				if (sound)
+				{
+					sound = false;
+					PlaySound(NULL, NULL, NULL);
+					break;
+				}
+				else
+				{
+					sound = true;
+					PlaySound(snd_file, NULL, SND_ASYNC | SND_LOOP);
+					break;
+				}
+			}
+			else if (LOWORD(lParam) * scale_x >= b3Rect.left && LOWORD(lParam) * scale_x <= b3Rect.right)
+			{
+
 			}
 		}
 		break;
@@ -1435,7 +1526,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (!boss_active && bEvils.size() < 5 + level && Rand(0, 100) == 66)
+		if (!boss_active && bEvils.size() < 5 + level && Rand(0, 300) == 66)
 		{
 			float sx{ Rand(-100.0f,scr_width + 100.0f) };
 			float sy{ -50.0f };
@@ -1732,13 +1823,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					break;
 				}
 
-				Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
-					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->max_lifes) / 1.5f, (*evil)->start.y - 5.0f), 
-					blackBrush, 5.5f);
+				if ((*evil)->type != evils::boss1 && (*evil)->type != evils::boss2)
+				{
+					Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+						D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->max_lifes) / 1.5f, (*evil)->start.y - 5.0f),
+						blackBrush, 5.5f);
 
-				Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
-					D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 1.5f, (*evil)->start.y - 5.0f), lifeBrush, 4.0f);
+					Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+						D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 1.5f, (*evil)->start.y - 5.0f), lifeBrush, 4.0f);
+				}
+				else
+				{
+					Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+						D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->max_lifes) / 10.0f, (*evil)->start.y - 5.0f),
+						blackBrush, 5.5f);
 
+					Draw->DrawLine(D2D1_POINT_2F((*evil)->start.x, (*evil)->start.y - 5.0f),
+						D2D1_POINT_2F((*evil)->start.x + (float)((*evil)->lifes) / 10.0f, (*evil)->start.y - 5.0f), lifeBrush, 4.0f);
+				}
 				if (an_angle != 0 && (*evil)->type != evils::amphibia)
 					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, (*evil)->center));
 			}
