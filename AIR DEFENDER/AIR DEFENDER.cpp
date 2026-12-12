@@ -8,6 +8,7 @@
 #include "ErrH.h"
 #include "FCheck.h"
 #include "gifresizer.h"
+#include "TextDecoder.h"
 #include <chrono>
 
 #pragma comment(lib, "winmm.lib")
@@ -18,6 +19,7 @@
 #pragma comment(lib, "errh.lib")
 #pragma comment(lib, "fcheck.lib")
 #pragma comment(lib, "gifresizer.lib")
+#pragma comment(lib, "textdecoder.lib")
 
 constexpr wchar_t bWinClassName[]{ L"AIRFIGHT" };
 constexpr char tmp_file[]{ ".\\res\\data\\temp.dat" };
@@ -848,7 +850,54 @@ void LoadGame()
 
 	MessageBox(bHwnd, L"Играта е заредена !", L"Зареждане !", MB_OK | MB_APPLMODAL | MB_ICONINFORMATION);
 }
+void ShowHelp()
+{
+	int result{ 0 };
 
+	CheckFile(help_file, &result);
+
+	if (result == FILE_NOT_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\negative.wav", NULL, NULL, NULL);
+		MessageBox(bHwnd, L"Липсва помощна информация за играта !\n\nСвържете се с разработчика !", L"Липсва файл !",
+			MB_OK | MB_APPLMODAL | MB_ICONASTERISK);
+		return;
+	}
+
+	decode::BAG<wchar_t>help_txt;
+	decode::GetString(help_file, help_txt);
+
+	if (midText && hgltBrush)
+	{
+		Draw->BeginDraw();
+		Draw->Clear(D2D1::ColorF(D2D1::ColorF::Brown));
+		if (statBrush && txtBrush && hgltBrush && inactBrush && b1BckgBrush && b2BckgBrush && b3BckgBrush && nrmText)
+		{
+			Draw->FillRectangle(D2D1::RectF(0, 0, scr_width, 50.0f), statBrush);
+			Draw->FillRectangle(D2D1::RectF(0, ground, scr_width, scr_height), statBrush);
+
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b1Rect, 20.0f, 15.0f), b1BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b2Rect, 20.0f, 15.0f), b2BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b3Rect, 20.0f, 15.0f), b3BckgBrush);
+
+			if (name_set)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, inactBrush);
+			else
+			{
+				if (b1Hglt)Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, hgltBrush);
+				else Draw->DrawTextW(L"ИМЕ НА КАПИТАН", 15, nrmText, b1TxtRect, txtBrush);
+			}
+			if (b2Hglt)Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmText, b2TxtRect, txtBrush);
+			if (b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, hgltBrush);
+			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmText, b3TxtRect, txtBrush);
+		}
+		Draw->DrawTextW(help_txt.get_main_ptr(),(UINT32)(help_txt.size() - 2), midText, D2D1::RectF(50.0f, 80.0f, scr_width, scr_height),
+			hgltBrush);
+		Draw->EndDraw();
+	}
+
+	if (sound)mciSendString(L"play .\\res\\snd\\showhelp.wav", NULL, NULL, NULL);
+}
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -1194,7 +1243,18 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			}
 			else if (LOWORD(lParam) * scale_x >= b3Rect.left && LOWORD(lParam) * scale_x <= b3Rect.right)
 			{
-
+				if (!show_help)
+				{
+					show_help = true;
+					pause = true;
+					ShowHelp();
+					break;
+				}
+				else
+				{
+					show_help = false;
+					pause = false;
+				}
 			}
 		}
 		break;

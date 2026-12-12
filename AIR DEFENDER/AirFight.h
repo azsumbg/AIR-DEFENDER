@@ -188,6 +188,11 @@ namespace air
 			return (*this);
 		}
 
+		~BAG()
+		{
+			free(mPtr);
+		}
+
 		T& operator[] (size_t index)
 		{
 			if (!mPtr)throw EXCEPTION(ERR_PTR);
