@@ -148,6 +148,8 @@ dirs nature_dir = dirs::stop;
 bool need_field_up{ false };
 bool need_field_down{ false };
 
+bool restarted{ false };
+
 ///////////////////////////////////////////////////////////////
 
 float scale_x{ 0 };
@@ -366,6 +368,49 @@ void InitGame()
 	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
 	Sun.bottom = Sun.top + 100.0f;
 
+	if (restarted)
+	{
+		restarted = false;
+
+		D2D1_GRADIENT_STOP gSunStops[5]{};
+		gSunStops[0].position = 0;
+		gSunStops[0].color = D2D1::ColorF(D2D1::ColorF::Khaki);
+		gSunStops[1].position = 0.25f;
+		gSunStops[1].color = D2D1::ColorF(D2D1::ColorF::Yellow);
+		gSunStops[2].position = 0.50f;
+		gSunStops[2].color = D2D1::ColorF(D2D1::ColorF::Gold);
+		gSunStops[3].position = 0.75f;
+		gSunStops[3].color = D2D1::ColorF(D2D1::ColorF::DarkOrange);
+		gSunStops[4].position = 1.0f;
+		gSunStops[4].color = D2D1::ColorF(D2D1::ColorF::Black);
+
+		ID2D1GradientStopCollection* gColl{ nullptr };
+
+		HRESULT hr = Draw->CreateGradientStopCollection(gSunStops, 5, &gColl);
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1 Gradient Stop Collection for Sun Radial Gradient Brush !");
+			ErrExit(eD2D);
+		}
+		if (gColl)
+		{
+			hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(Sun.left +
+				(Sun.right - Sun.left) / 2.0f, Sun.top + (Sun.bottom - Sun.top) / 2.0f), D2D1::Point2F(0, 0),
+				(Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), gColl, &SunBrush);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1 Radial Gradient Brush for Sun !");
+				ErrExit(eD2D);
+			}
+
+			if (!FreeMem(&gColl))
+			{
+				LogErr(L"Error releasin D2D1 Radial Gradientstop collection !");
+				ErrExit(eD2D);
+			}
+		}
+	}
+
 	if (!bEvils.empty())for (size_t i = 0; i < bEvils.size(); ++i)FreeMem(&bEvils[i]);
 	bEvils.clear();
 
@@ -566,6 +611,244 @@ void LevelUp()
 	if (sound)mciSendString(L"play .\\res\\snd\\levelup.wav", NULL, NULL, NULL);
 	Sleep(4000);
 }
+void SaveGame()
+{
+	int result{ 0 };
+	CheckFile(save_file, &result);
+
+	if (result == FILE_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		if (MessageBox(bHwnd, L"Има друга записана игра, която ще презапишеш !\n\nПотвърди презапис !",
+			L"Презапис !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)return;
+	}
+
+	std::wofstream save{ save_file };
+
+	save << hero_killed << std::endl;
+	save << level_skipped << std::endl;
+	save << boss_active << std::endl;
+
+	save << level << std::endl;
+	save << score << std::endl;
+	save << secs << std::endl;
+
+	for (int i = 0; i < 16; ++i)save << static_cast<int>(current_player[i]) << std::endl;
+	save << name_set << std::endl;
+
+	save << Hero->start.x << std::endl;
+	save << Hero->start.y << std::endl;
+	save << Hero->damage << std::endl;
+	save << Hero->armor << std::endl;
+	save << Hero->lifes << std::endl;
+
+	save << bEvils.size() << std::endl;
+	if (!bEvils.empty())
+	{
+		for (int i = 0; i < bEvils.size(); ++i)
+		{
+			save << static_cast<int>(bEvils[i]->type) << std::endl;
+			save << bEvils[i]->start.x << std::endl;
+			save << bEvils[i]->start.y << std::endl;
+			save << bEvils[i]->damage << std::endl;
+			save << bEvils[i]->armor << std::endl;
+			save << bEvils[i]->lifes << std::endl;
+		}
+	}
+
+	save << bAssets.size() << std::endl;
+	if (!bAssets.empty())
+	{
+		for (int i = 0; i < bAssets.size(); ++i)
+		{
+			save << static_cast<int>(bAssets[i].type) << std::endl;
+			save << bAssets[i].is_taken() << std::endl;
+			save << bAssets[i].position.left << std::endl;
+			save << bAssets[i].position.top << std::endl;
+		}
+	}
+
+	save.close();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\save.wav", NULL, NULL, NULL);
+
+	MessageBox(bHwnd, L"Играта е запазена !", L"Запис !", MB_OK | MB_APPLMODAL | MB_ICONINFORMATION);
+}
+void LoadGame()
+{
+	int result{ 0 };
+
+	if (result == FILE_NOT_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		MessageBox(bHwnd, L"Все още няма записана игра !\n\nПостарай се повече !", L"Липсва файл !",
+			MB_OK | MB_APPLMODAL | MB_ICONASTERISK);
+		return;
+	}
+	else
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		if (MessageBox(bHwnd, L"Настоящата игра ще бъде загубена !\n\nПотвърди презапис !",
+			L"Презапис !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)return;
+	}
+
+	nature_dir = dirs::down;
+	need_field_up = false;
+	need_field_down = false;
+
+	if (!FieldsBag.empty())for (int i = 0; i < FieldsBag.size(); ++i)FreeMem(&FieldsBag[i]);
+	FieldsBag.clear();
+	for (float y = -700.0f; y < 2.0f * 700.0f; y += 700.0f)
+		FieldsBag.push_back(air::FIELD::create(static_cast<fields>(Rand(0, 2)), 0, y));
+
+	if (!bClouds.empty())for (int i = 0; i < bClouds.size(); ++i)FreeMem(&bClouds[i]);
+	bClouds.clear();
+
+	if (Hero)delete Hero;
+	Hero = new air::HERO(Rand(20.0f, scr_width - 80.0f), Rand(scr_height / 2.0f, ground - 80.0f));
+
+	Sun.left = Rand(50.0f, scr_width - 90.0f);
+	Sun.right = Sun.left + 80.0f;
+	Sun.top = Rand(sky + 5.0f, sky + 50.0f);
+	Sun.bottom = Sun.top + 100.0f;
+
+	D2D1_GRADIENT_STOP gSunStops[5]{};
+	gSunStops[0].position = 0;
+	gSunStops[0].color = D2D1::ColorF(D2D1::ColorF::Khaki);
+	gSunStops[1].position = 0.25f;
+	gSunStops[1].color = D2D1::ColorF(D2D1::ColorF::Yellow);
+	gSunStops[2].position = 0.50f;
+	gSunStops[2].color = D2D1::ColorF(D2D1::ColorF::Gold);
+	gSunStops[3].position = 0.75f;
+	gSunStops[3].color = D2D1::ColorF(D2D1::ColorF::DarkOrange);
+	gSunStops[4].position = 1.0f;
+	gSunStops[4].color = D2D1::ColorF(D2D1::ColorF::Black);
+
+	ID2D1GradientStopCollection* gColl{ nullptr };
+
+	HRESULT hr = Draw->CreateGradientStopCollection(gSunStops, 5, &gColl);
+	if (hr != S_OK)
+	{
+		LogErr(L"Error creating main D2D1 Gradient Stop Collection for Sun Radial Gradient Brush !");
+		ErrExit(eD2D);
+	}
+	if (gColl)
+	{
+		hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(Sun.left +
+			(Sun.right - Sun.left) / 2.0f, Sun.top + (Sun.bottom - Sun.top) / 2.0f), D2D1::Point2F(0, 0),
+			(Sun.right - Sun.left) / 2.0f, (Sun.bottom - Sun.top) / 2.0f), gColl, &SunBrush);
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1 Radial Gradient Brush for Sun !");
+			ErrExit(eD2D);
+		}
+
+		if (!FreeMem(&gColl))
+		{
+			LogErr(L"Error releasin D2D1 Radial Gradientstop collection !");
+			ErrExit(eD2D);
+		}
+
+	}
+
+	if (!bEvils.empty())for (size_t i = 0; i < bEvils.size(); ++i)FreeMem(&bEvils[i]);
+	bEvils.clear();
+
+	bAssets.clear();
+
+	if (!bEvilShots.empty())for (size_t i = 0; i < bEvilShots.size(); ++i)FreeMem(&bEvilShots[i]);
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())for (size_t i = 0; i < bHeroShots.size(); ++i)FreeMem(&bHeroShots[i]);
+	bHeroShots.clear();
+
+	if (!bExplosions.empty())for (size_t i = 0; i < bExplosions.size(); ++i)FreeMem(&bExplosions[i]);
+	bExplosions.clear();
+
+	///////////////////////////////////////////////////////////
+
+	std::wifstream save{ save_file };
+
+	save >> hero_killed;
+	if (hero_killed)GameOver();
+
+	save >> level_skipped;
+	save >> boss_active;
+
+	save >> level;
+	save >> score;
+	save >> secs;
+
+	for (int i = 0; i < 16; ++i)
+	{
+		int letter{ 0 };
+
+		save >> letter;
+		current_player[i] = static_cast<wchar_t>(letter);
+	}
+	save >> name_set;
+
+	save >> Hero->start.x;
+	save >> Hero->start.y;
+	Hero->set_edges();
+	save >> Hero->damage;
+	save >> Hero->armor;
+	save >> Hero->lifes;
+
+	save >> result;
+	if (result)
+	{
+		for (int i = 0; i < result; ++i)
+		{
+			int ttype{ 0 };
+			float sx{ 0 };
+			float sy{ 0 };
+			int tdamage{ 0 };
+			int tarmor{ 0 };
+			int tlifes{ 0 };
+
+			save >> ttype;
+			save >> sx;
+			save >> sy;
+			save >> tdamage;
+			save >> tarmor;
+			save >> tlifes;
+
+			bEvils.push_back(air::EVILS::create(static_cast<evils>(ttype), sx, sy));
+			bEvils.back()->damage = tdamage;
+			bEvils.back()->armor = tarmor;
+			bEvils.back()->lifes = tlifes;
+		}
+	}
+
+	save >> result;
+	if (result)
+	{
+		for (int i = 0; i < result; ++i)
+		{
+			int ttype{ 0 };
+			int ttaken{ 0 };
+			float tleft{ 0 };
+			float ttop{ 0 };
+			
+			save >> ttype;
+			save >> ttaken;
+			save >> tleft;
+			save >> ttop;
+			
+			bAssets.push_back(air::FADING(static_cast<assets>(ttype), tleft, ttop));
+			
+			if (ttaken)bAssets.back().taken();
+		}
+	}
+
+	save.close();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\save.wav", NULL, NULL, NULL);
+
+	MessageBox(bHwnd, L"Играта е заредена !", L"Зареждане !", MB_OK | MB_APPLMODAL | MB_ICONINFORMATION);
+}
+
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -765,6 +1048,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				pause = false;
 				break;
 			}
+			restarted = true;
 			InitGame();
 			break;
 
@@ -785,7 +1069,17 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			SendMessage(hwnd, WM_CLOSE, NULL, NULL);
 			break;
 
+		case mSave:
+			pause = true;
+			SaveGame();
+			pause = false;
+			break;
 
+		case mLoad:
+			pause = true;
+			LoadGame();
+			pause = false;
+			break;
 
 		case mHoF:
 			HallofFame();
