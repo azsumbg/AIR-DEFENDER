@@ -28,6 +28,7 @@ constexpr wchar_t snd_file[]{ L".\\res\\snd\\main.wav" };
 constexpr wchar_t rec_file[]{ L".\\res\\data\\record.dat" };
 constexpr wchar_t save_file[]{ L".\\res\\data\\save.dat" };
 constexpr wchar_t help_file[]{ L".\\res\\data\\help.dat" };
+constexpr wchar_t config_file[]{ L".\\res\\data\\config.dat" };
 
 constexpr int mNew{ 1001 };
 constexpr int mLvl{ 1002 };
@@ -81,7 +82,6 @@ ID2D1SolidColorBrush* hgltBrush{ nullptr };
 ID2D1SolidColorBrush* inactBrush{ nullptr };
 ID2D1SolidColorBrush* blackBrush{ nullptr };
 ID2D1SolidColorBrush* lifeBrush{ nullptr };
-
 
 IDWriteFactory* iWriteFactory{ nullptr };
 IDWriteTextFormat* nrmText{ nullptr };
@@ -1222,6 +1222,20 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				}
 				if (sound)mciSendString(L"play .\\res\\snd\\select.wav", NULL, NULL, NULL);
 				if (DialogBox(bIns, MAKEINTRESOURCE(IDD_PLAYER), hwnd, &DlgProc) == IDOK)name_set = true;
+				if (sound)
+				{
+					std::wofstream config{ config_file };
+					config << 1 << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+				}
+				else
+				{
+					std::wofstream config{ config_file };
+					config << 0 << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+				}
 				break;
 			}
 			else if (LOWORD(lParam) * scale_x >= b2Rect.left && LOWORD(lParam) * scale_x <= b2Rect.right)
@@ -1232,12 +1246,23 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				{
 					sound = false;
 					PlaySound(NULL, NULL, NULL);
+
+					std::wofstream config{ config_file };
+					config << 0 << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
 					break;
 				}
 				else
 				{
 					sound = true;
 					PlaySound(snd_file, NULL, SND_ASYNC | SND_LOOP);
+					
+					std::wofstream config{ config_file };
+					config << 1 << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+					
 					break;
 				}
 			}
@@ -1254,6 +1279,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				{
 					show_help = false;
 					pause = false;
+					break;
 				}
 			}
 		}
@@ -1767,7 +1793,17 @@ void CreateResources()
 			}
 		}
 
-		PlaySound(L".\\res\\snd\\intro.wav", NULL, SND_ASYNC);
+		int check_config{ 0 };
+		CheckFile(config_file, &check_config);
+		if (check_config == FILE_EXIST)
+		{
+			std::wifstream config{ config_file };
+			config >> check_config;
+			config.close();
+			if (check_config == 0)sound = false;
+		}
+
+		if (sound)PlaySound(L".\\res\\snd\\intro.wav", NULL, SND_ASYNC);
 
 		for (int i = 0; i < 280; ++i)
 		{
@@ -1777,15 +1813,37 @@ void CreateResources()
 			Draw->EndDraw();
 		}
 
-		PlaySound(L".\\res\\snd\\boom.wav", NULL, SND_SYNC);
+		if (sound)PlaySound(L".\\res\\snd\\boom.wav", NULL, SND_SYNC);
+		else Sleep(2000);
 	}
 }
 
-int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
+int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int 
+	nCmdShow)
 {
 	bIns = hInstance;
 
 	CreateResources();
+
+	int check_config = 0;
+	CheckFile(config_file, &check_config);
+	if (check_config == FILE_EXIST)
+	{
+		std::wifstream config{ config_file };
+
+		config >> check_config;
+
+		for (int i = 0; i < 16; ++i)
+		{
+			int letter{ 0 };
+			config >> letter;
+			current_player[i] = static_cast<wchar_t>(letter);
+		}
+
+		config.close();
+	}
+
+	if(sound)PlaySound(snd_file, NULL, SND_ASYNC || SND_LOOP);
 
 	while (bMsg.message != WM_QUIT)
 	{
